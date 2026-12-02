@@ -359,6 +359,7 @@ function PdfPanelDocument({ src, title, page, request }: { src: string; title: s
                 number={i + 1}
                 width={width}
                 ink={ann.pageInk}
+                linksEnabled={mode === "read"}
                 overlay={(size) => (
                   <>
                     {mode === "clip" && <LassoLayer page={i + 1} size={size} onRegion={setRegion} />}

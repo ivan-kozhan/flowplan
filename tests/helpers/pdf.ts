@@ -1,5 +1,5 @@
 // Builds a small valid PDF with one text line per page (Helvetica).
-export function samplePdf(pages: string[]) {
+export function samplePdf(pages: string[], { sectionLinks = false } = {}) {
   const objects: string[] = [];
   const add = (body: string) => objects.push(body) - 1 + 1;
   const catalog = add("");
@@ -21,6 +21,12 @@ export function samplePdf(pages: string[]) {
     );
   }
   objects[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
+  if (sectionLinks) {
+    const external = add("<< /Type /Annot /Subtype /Link /Rect [72 710 144 732] /A << /S /URI /URI (https://example.com/) >> >>");
+    const internal = add("<< /Type /Annot /Subtype /Link /Rect [150 710 222 732] /Dest (section) >>");
+    objects[kids[0] - 1] = objects[kids[0] - 1].replace(/>>$/, `/Annots [${external} 0 R ${internal} 0 R] >>`);
+    objects[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R /Names << /Dests << /Names [(section) [${kids[1]} 0 R /XYZ 0 540 null]] >> >> >>`;
+  }
   objects[pagesObj - 1] =
     `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`;
   let out = "%PDF-1.4\n";

@@ -16,6 +16,8 @@ import { useMenuPlacement } from "./ink/menu-placement";
 import { useInkEditor, type InkEditor } from "./ink/use-ink-editor";
 import { convertSelection } from "./ink/convert";
 import { PDF_INK_EVENT, renderPage, type PdfDocument } from "./pdf-viewer";
+import { PdfPageLinks } from "./pdf-page-links";
+import type { PDFPageProxy } from "pdfjs-dist";
 import { useKeyboardHints } from "@/lib/keyboard-hints";
 import type { PageSize } from "@/lib/ink/coords";
 import { emptyInk, hasInk, parseInk, type InkDoc } from "@/lib/ink/model";
@@ -67,6 +69,7 @@ export function ViewerPage({
   number,
   width,
   ink,
+  linksEnabled,
   overlay,
   placeholder,
 }: {
@@ -74,13 +77,16 @@ export function ViewerPage({
   number: number;
   width: number;
   ink: PageInk;
+  linksEnabled: boolean;
   overlay?: (size: PageSize) => ReactNode;
   // The proportions until the page's own are known (useFirstPageSize).
   placeholder?: PageSize | null;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [visible, setVisible] = useState(number <= 2);
-  const [size, setSize] = useState<PageSize | null>(null);
+  const [loaded, setLoaded] = useState<{ doc: PdfDocument; page: PDFPageProxy; size: PageSize } | null>(null);
+  const pageInfo = loaded?.doc === doc && loaded.page.pageNumber === number ? loaded : null;
+  const size = pageInfo?.size;
   useEffect(() => {
     const el = canvas.current;
     if (!el || visible) return;
@@ -118,7 +124,7 @@ export function ViewerPage({
       .then((page) => {
         const { width: w, height: h } = page.getViewport({ scale: 1 });
         if (alive) {
-          setSize({ width: w, height: h });
+          setLoaded({ doc, page, size: { width: w, height: h } });
           ink.onSize(String(number), { width: w, height: h });
         }
       })
@@ -129,8 +135,9 @@ export function ViewerPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, number, visible]);
   return (
-    <div className="pdf-page-wrap" data-page={number} style={{ width }}>
+    <div className="pdf-page-wrap" data-page={number} style={{ width }} tabIndex={-1}>
       <canvas ref={canvas} className="pdf-page" data-page={number} style={{ width, aspectRatio: aspectOf(size ?? placeholder) }} />
+      {pageInfo && linksEnabled && <PdfPageLinks doc={doc} page={pageInfo.page} />}
       {size && ink.show && (
         <InkLayer
           page={String(number)}

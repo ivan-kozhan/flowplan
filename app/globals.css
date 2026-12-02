@@ -24988,6 +24988,18 @@ h3 .block-reactions {
 .pdf-page-wrap .pdf-page {
   width: 100%;
 }
+.pdf-page-link {
+  position: absolute;
+  cursor: pointer;
+}
+.pdf-page-link:hover,
+.pdf-page-link:focus-visible {
+  background: color-mix(in srgb, var(--accent-strong) 18%, transparent);
+}
+.pdf-page-link:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -2px;
+}
 .pdf-viewer.is-annotating .pdf-viewer-pages-area {
   -webkit-user-select: none;
   user-select: none;

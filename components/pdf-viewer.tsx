@@ -179,7 +179,7 @@ function decorate(root: ParentNode) {
 function pdfAt(target: EventTarget | null): { src: string; title: string; element: HTMLElement } | null {
   const el = (target as Element | null)?.closest?.<HTMLElement>(".pdf-block[data-pdf], [data-pdf-src], a[href]");
   // A file of the media library has a menu of its own with this entry (#796).
-  if (!el || el.closest("[data-own-menu]")) return null;
+  if (!el || el.closest("[data-own-menu], .pdf-page-link")) return null;
   if (el.matches(".pdf-block")) return fileLink.test(el.dataset.pdf || "") ? { src: el.dataset.pdf!, title: el.dataset.title || "PDF", element: el } : null;
   if (el.dataset.pdfSrc) return fileLink.test(el.dataset.pdfSrc) ? { src: el.dataset.pdfSrc, title: el.dataset.pdf || "PDF", element: el } : null;
   const href = el.getAttribute("href") || "";
@@ -259,7 +259,7 @@ export function PdfViewerHost() {
     const click = (event: MouseEvent) => {
       if (event.button !== 0 || event.defaultPrevented) return;
       const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!link) return;
+      if (!link || link.classList.contains("pdf-page-link")) return;
       const href = link.getAttribute("href") || "";
       const block = link.closest<HTMLElement>(".pdf-block");
       // A link to a page of a PDF (the caption of a region taken from the

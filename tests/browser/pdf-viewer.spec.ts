@@ -19,7 +19,7 @@ test("PDF preview in a document and the viewer", async ({ page }, info) => {
     headers: { origin },
     multipart: {
       pageId: p.id,
-      file: { name: "Angebot.pdf", mimeType: "application/pdf", buffer: samplePdf(["Seite eins", "Seite zwei"]) },
+      file: { name: "Angebot.pdf", mimeType: "application/pdf", buffer: samplePdf(["Seite eins", "Seite zwei", "Seite drei"], { sectionLinks: true }) },
     },
   });
   const { url } = await uploaded.json();
@@ -43,13 +43,41 @@ test("PDF preview in a document and the viewer", async ({ page }, info) => {
   await card.click();
   const viewer = page.getByRole("dialog", { name: "Angebot.pdf" });
   await expect(viewer).toBeVisible();
-  if (info.project.name === "desktop") await expect(viewer).toContainText("Seite 1 von 2");
-  await expect(viewer.locator("canvas.pdf-page")).toHaveCount(2);
+  if (info.project.name === "desktop") await expect(viewer).toContainText("Seite 1 von 3");
+  await expect(viewer.locator("canvas.pdf-page")).toHaveCount(3);
   await expect.poll(() => viewer.locator("canvas.pdf-page").first().evaluate((c: HTMLCanvasElement) => c.width), { timeout: 15_000 }).toBeGreaterThan(300);
   await expect(viewer.getByRole("link", { name: "Herunterladen" })).toHaveAttribute("href", url);
   await viewer.getByRole("button", { name: "Vergrößern" }).click();
   if (info.project.name === "desktop") await expect(viewer).toContainText("125 %");
+  const external = viewer.getByRole("link", { name: "https://example.com/" });
+  await expect(external).toHaveAttribute("target", "_blank");
+  await expect(external).toHaveAttribute("href", "https://example.com/");
+  const section = viewer.getByRole("link", { name: "Zum PDF-Abschnitt springen" });
+  if (info.project.name === "mobile") await section.tap();
+  else await section.press("Enter");
+  const second = viewer.locator(".pdf-page-wrap[data-page='2']");
+  await expect.poll(() => second.evaluate((page) => {
+    const bounds = page.getBoundingClientRect();
+    const view = page.closest(".pdf-viewer-pages-area")!.getBoundingClientRect();
+    return Math.abs(bounds.top + bounds.width * (252 / 612) - view.top - 12);
+  })).toBeLessThan(3);
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
+
+  if (info.project.name === "desktop") {
+    await card.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Im Seitenfenster öffnen" }).click();
+    const panel = page.getByRole("complementary", { name: "PDF „Angebot.pdf“ im Seitenfenster" });
+    const annotate = panel.getByRole("button", { name: "Anmerken" });
+    const internal = panel.getByRole("link", { name: "Zum PDF-Abschnitt springen" });
+    await expect(annotate).toHaveAttribute("aria-pressed", "true");
+    await expect(internal).toHaveCount(0);
+    await annotate.click();
+    await expect(internal).toBeVisible();
+    await internal.click();
+    await expect(panel.locator(".pdf-page-wrap[data-page='2']")).toBeFocused();
+    await panel.getByRole("button", { name: "Bereich" }).click();
+    await expect(internal).toHaveCount(0);
+  }
   expect(errors).toEqual([]);
 });

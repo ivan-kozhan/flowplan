@@ -207,7 +207,7 @@ export default function PdfViewerDialog({ src, title, page: startPage, onClose }
         ) : (
           <div className="pdf-viewer-sheets" ref={pagesBox}>
             {Array.from({ length: doc.numPages }, (_, i) => (
-              <ViewerPage key={i} doc={doc} number={i + 1} width={width} ink={pageInk} placeholder={placeholder} />
+              <ViewerPage key={i} doc={doc} number={i + 1} width={width} ink={pageInk} placeholder={placeholder} linksEnabled={!annotating} />
             ))}
           </div>
         )}
