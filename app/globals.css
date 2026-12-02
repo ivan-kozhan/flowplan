@@ -24205,6 +24205,81 @@ h3 .block-reactions {
   color: #b3afbd;
   font-variant-numeric: tabular-nums;
 }
+.pdf-reader-body {
+  position: relative;
+  isolation: isolate;
+  container: pdf-reader / inline-size;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.pdf-reader-body > :is(.pdf-viewer-pages-area, .pdf-panel-pages) {
+  isolation: isolate;
+  min-width: 0;
+}
+.pdf-outline {
+  flex: 0 0 240px;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 12px;
+  border-inline-end: 1px solid var(--pdf-outline-border, var(--border));
+  background: var(--pdf-outline-bg, var(--surface));
+  color: var(--pdf-outline-text, var(--text));
+  font-size: 13px;
+}
+.pdf-viewer {
+  --pdf-outline-bg: #1d1c23;
+  --pdf-outline-border: #2e2c35;
+  --pdf-outline-text: #ecebf1;
+  --pdf-outline-hover: #ffffff1a;
+}
+.pdf-outline h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.pdf-outline p {
+  margin: 0 0 8px;
+}
+.pdf-outline-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pdf-outline-list .pdf-outline-list {
+  margin-inline-start: 9px;
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid var(--pdf-outline-border, var(--border));
+}
+.pdf-outline-list :is(button, span) {
+  display: block;
+  width: 100%;
+  padding: 5px 7px;
+  overflow-wrap: anywhere;
+}
+.pdf-outline-list button {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.pdf-outline-list button:hover,
+.pdf-outline-toggle[aria-expanded="true"] {
+  background: var(--pdf-outline-hover, var(--hover));
+}
+@container pdf-reader (width < 640px) {
+  .pdf-outline {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 1;
+    width: min(240px, 85%);
+    box-shadow: 4px 0 16px #0003;
+  }
+}
 .pdf-viewer-pages-area {
   flex: 1;
   overflow: auto;

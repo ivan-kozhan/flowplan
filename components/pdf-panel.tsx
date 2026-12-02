@@ -9,7 +9,7 @@
 // document beside it, or put there with "Einfügen", it becomes a picture
 // with a caption that links back to the page (lib/pdf-clip.ts). Loaded on
 // first use, with pdf.js and the ink code.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowSquareOut,
   ArrowsOut,
@@ -27,6 +27,7 @@ import { SidePanel } from "./side-panel";
 import { useInkShortcuts, setPanelInkFocus } from "./ink/use-ink-editor";
 import { loadPdf, openPdf, type PdfDocument } from "./pdf-viewer";
 import { AnnotateBar, currentPageOf, PdfNotice, scrollToPage, useFirstPageSize, usePdfAnnotations, ViewerPage } from "./pdf-annotations";
+import { PdfOutline, PdfOutlineToggle } from "./pdf-outline";
 import { usePinchZoom } from "./notebook/use-pinch-zoom";
 import { clientToPage, type PageSize } from "@/lib/ink/coords";
 import { stepZoom } from "@/lib/pinch-zoom";
@@ -174,6 +175,8 @@ function PdfPanelDocument({ src, title, page, request }: { src: string; title: s
   const [current, setCurrent] = useState(remembered?.page ?? 1);
   const [mode, setMode] = useState<Mode>("read");
   const scroller = useRef<HTMLDivElement>(null);
+  const outlineId = useId();
+  const [outlineOpen, setOutlineOpen] = useState(false);
   const pagesBox = useRef<HTMLDivElement>(null);
   const annotating = mode === "pen";
   const ann = usePdfAnnotations(src, title, annotating);
@@ -304,7 +307,8 @@ function PdfPanelDocument({ src, title, page, request }: { src: string; title: s
   }, [region]);
 
   const modes = (
-    <div className="pdf-panel-modes" role="group" aria-label={t("Modus des Seitenfensters", "Side panel mode")}>
+    <div className="pdf-panel-modes" role="group" aria-label={t("PDF-Werkzeuge", "PDF tools")}>
+      {doc && <PdfOutlineToggle id={outlineId} open={outlineOpen} onToggle={() => setOutlineOpen((open) => !open)} />}
       {ink?.canEdit && (
         <button type="button" className={`chip${mode === "pen" ? " active" : ""}`} aria-pressed={mode === "pen"} onClick={() => setMode(mode === "pen" ? "read" : "pen")} title={t("Mit Stift, Textmarker und Text anmerken – alle mit Zugriff sehen es", "Mark up with pen, highlighter and text – everyone with access sees it")}>
           <PencilSimpleLine size={15} />
@@ -340,38 +344,41 @@ function PdfPanelDocument({ src, title, page, request }: { src: string; title: s
         </p>
       )}
       <PdfNotice notice={notice} onDismiss={() => setNotice(null)} />
-      <div className="pdf-panel-pages" ref={scroller} onScroll={onScroll} aria-busy={inserting || undefined}>
-        {error ? (
-          <p className="pdf-viewer-message" role="alert">
-            {t("Das PDF ließ sich nicht anzeigen. Du kannst es herunterladen.", "The PDF could not be shown. You can download it.")}
-          </p>
-        ) : !doc ? (
-          <p className="pdf-viewer-message" role="status">
-            {t("PDF wird geladen …", "Loading PDF …")}
-          </p>
-        ) : (
-          <div className="pdf-viewer-sheets" ref={pagesBox}>
-            {Array.from({ length: doc.numPages }, (_, i) => (
-              <ViewerPage
-                placeholder={placeholder}
-                key={i}
-                doc={doc}
-                number={i + 1}
-                width={width}
-                ink={ann.pageInk}
-                linksEnabled={mode === "read"}
-                overlay={(size) => (
-                  <>
-                    {mode === "clip" && <LassoLayer page={i + 1} size={size} onRegion={setRegion} />}
-                    {region?.page === i + 1 && (
-                      <RegionFrame region={region} clip={clip} canInsert={canInsert && !inserting} onInsert={() => void insert()} onCancel={() => setRegion(null)} />
-                    )}
-                  </>
-                )}
-              />
-            ))}
-          </div>
-        )}
+      <div className="pdf-reader-body">
+        {doc && outlineOpen && <PdfOutline id={outlineId} doc={doc} scroller={scroller} onClose={() => setOutlineOpen(false)} />}
+        <div className="pdf-panel-pages" ref={scroller} onScroll={onScroll} aria-busy={inserting || undefined}>
+          {error ? (
+            <p className="pdf-viewer-message" role="alert">
+              {t("Das PDF ließ sich nicht anzeigen. Du kannst es herunterladen.", "The PDF could not be shown. You can download it.")}
+            </p>
+          ) : !doc ? (
+            <p className="pdf-viewer-message" role="status">
+              {t("PDF wird geladen …", "Loading PDF …")}
+            </p>
+          ) : (
+            <div className="pdf-viewer-sheets" ref={pagesBox}>
+              {Array.from({ length: doc.numPages }, (_, i) => (
+                <ViewerPage
+                  placeholder={placeholder}
+                  key={i}
+                  doc={doc}
+                  number={i + 1}
+                  width={width}
+                  ink={ann.pageInk}
+                  linksEnabled={mode === "read"}
+                  overlay={(size) => (
+                    <>
+                      {mode === "clip" && <LassoLayer page={i + 1} size={size} onRegion={setRegion} />}
+                      {region?.page === i + 1 && (
+                        <RegionFrame region={region} clip={clip} canInsert={canInsert && !inserting} onInsert={() => void insert()} onCancel={() => setRegion(null)} />
+                      )}
+                    </>
+                  )}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

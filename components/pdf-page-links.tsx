@@ -6,7 +6,7 @@ import { safeHref } from "@/lib/inline-markdown";
 import { useT } from "./i18n";
 import type { PdfDocument } from "./pdf-viewer";
 
-type Destination = string | unknown[];
+export type Destination = string | unknown[];
 type PageLink = {
   id: string;
   rect: { left: string; top: string; width: string; height: string };
@@ -51,16 +51,21 @@ function coordinate(value: unknown, fallback: number) {
 
 // Keep the viewer's zoom. PDF destinations supply a point or region in the
 // target page's own coordinate system, independent of how wide we draw it.
-async function followDestination(doc: PdfDocument, destination: Destination, source: HTMLAnchorElement) {
+export async function followDestination(
+  doc: PdfDocument,
+  destination: Destination,
+  scroller: HTMLElement | null,
+  source: Pick<HTMLElement, "isConnected">,
+): Promise<boolean> {
+  if (!scroller || !source.isConnected) return false;
   const dest = typeof destination === "string" ? await doc.getDestination(destination) : destination;
-  if (!dest) return;
+  if (!dest) return false;
   const ref = dest[0];
   const index = isPageRef(ref) ? await doc.getPageIndex(ref) : ref;
-  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= doc.numPages) return;
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= doc.numPages) return false;
   const page = await doc.getPage(index + 1);
-  const scroller = source.closest<HTMLElement>(".pdf-viewer-pages-area, .pdf-panel-pages");
-  const target = scroller?.querySelector<HTMLElement>(`.pdf-page-wrap[data-page="${index + 1}"]`);
-  if (!scroller || !target || !source.isConnected) return;
+  const target = scroller.querySelector<HTMLElement>(`.pdf-page-wrap[data-page="${index + 1}"]`);
+  if (!target || !source.isConnected) return false;
 
   const bounds = target.getBoundingClientRect();
   const view = scroller.getBoundingClientRect();
@@ -92,6 +97,7 @@ async function followDestination(doc: PdfDocument, destination: Destination, sou
     left: point ? scroller.scrollLeft + bounds.left - view.left + Math.max(0, point[0]) - 12 : scroller.scrollLeft,
   });
   target.focus({ preventScroll: true });
+  return true;
 }
 
 export function PdfPageLinks({ doc, page }: { doc: PdfDocument; page: PDFPageProxy }) {
@@ -111,7 +117,9 @@ export function PdfPageLinks({ doc, page }: { doc: PdfDocument; page: PDFPagePro
   ) : (
     <a key={link.id} className="link pdf-page-link" style={link.rect} href="#" aria-label={internalLabel} title={internalLabel} onClick={(event) => {
       event.preventDefault();
-      void followDestination(doc, link.destination, event.currentTarget).catch(() => {});
+      const source = event.currentTarget;
+      const scroller = source.closest<HTMLElement>(".pdf-viewer-pages-area, .pdf-panel-pages");
+      void followDestination(doc, link.destination, scroller, source).catch(() => {});
     }} />
   ));
 }

@@ -3,7 +3,7 @@
 // pdf-viewer.tsx): all pages, zoom, download, and – for who may edit the page
 // the file belongs to – writing on the PDF with the ink engine
 // (components/ink, lib/ink/README.md). Loaded on first use.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   ArrowsOut,
   Cards,
@@ -19,6 +19,7 @@ import { useT } from "./i18n";
 import { useInkShortcuts } from "./ink/use-ink-editor";
 import { loadPdf, type PdfDocument } from "./pdf-viewer";
 import { AnnotateBar, currentPageOf, PdfNotice, scrollToPage, useFirstPageSize, usePdfAnnotations, ViewerPage } from "./pdf-annotations";
+import { PdfOutline, PdfOutlineToggle } from "./pdf-outline";
 import { useViewerDialog } from "./use-viewer-dialog";
 import { stepZoom } from "@/lib/pinch-zoom";
 import { usePinchZoom } from "./notebook/use-pinch-zoom";
@@ -49,6 +50,8 @@ export default function PdfViewerDialog({ src, title, page: startPage, onClose }
   const [fitWidth, setFitWidth] = useState(800);
   const [current, setCurrent] = useState(1);
   const scroller = useRef<HTMLDivElement>(null);
+  const outlineId = useId();
+  const [outlineOpen, setOutlineOpen] = useState(false);
   // Ink on the PDF (pdf-annotations.tsx): loaded with the viewer, editable
   // for who may edit the page the file belongs to.
   const [annotating, setAnnotating] = useState(false);
@@ -145,6 +148,7 @@ export default function PdfViewerDialog({ src, title, page: startPage, onClose }
           </span>
         )}
         <span className="pdf-viewer-actions">
+          {doc && <PdfOutlineToggle id={outlineId} open={outlineOpen} onToggle={() => setOutlineOpen((open) => !open)} />}
           {ink?.canEdit && doc && !annotating && (
             <button type="button" className="pdf-viewer-annotate" onClick={() => setAnnotating(true)} title={t("Mit Stift, Textmarker und Text anmerken", "Mark up with pen, highlighter and text")}>
               <PencilSimpleLine size={18} />
@@ -195,22 +199,25 @@ export default function PdfViewerDialog({ src, title, page: startPage, onClose }
       </header>
       {annotating && <AnnotateBar ann={ann} onDone={() => void finish()} />}
       <PdfNotice notice={notice} onDismiss={() => setNotice(null)} />
-      <div className="pdf-viewer-pages-area" ref={scroller} onScroll={onScroll}>
-        {error ? (
-          <p className="pdf-viewer-message" role="alert">
-            {t("Das PDF ließ sich nicht anzeigen. Du kannst es herunterladen.", "The PDF could not be shown. You can download it.")}
-          </p>
-        ) : !doc ? (
-          <p className="pdf-viewer-message" role="status">
-            {t("PDF wird geladen …", "Loading PDF …")}
-          </p>
-        ) : (
-          <div className="pdf-viewer-sheets" ref={pagesBox}>
-            {Array.from({ length: doc.numPages }, (_, i) => (
-              <ViewerPage key={i} doc={doc} number={i + 1} width={width} ink={pageInk} placeholder={placeholder} linksEnabled={!annotating} />
-            ))}
-          </div>
-        )}
+      <div className="pdf-reader-body">
+        {doc && outlineOpen && <PdfOutline id={outlineId} doc={doc} scroller={scroller} onClose={() => setOutlineOpen(false)} />}
+        <div className="pdf-viewer-pages-area" ref={scroller} onScroll={onScroll}>
+          {error ? (
+            <p className="pdf-viewer-message" role="alert">
+              {t("Das PDF ließ sich nicht anzeigen. Du kannst es herunterladen.", "The PDF could not be shown. You can download it.")}
+            </p>
+          ) : !doc ? (
+            <p className="pdf-viewer-message" role="status">
+              {t("PDF wird geladen …", "Loading PDF …")}
+            </p>
+          ) : (
+            <div className="pdf-viewer-sheets" ref={pagesBox}>
+              {Array.from({ length: doc.numPages }, (_, i) => (
+                <ViewerPage key={i} doc={doc} number={i + 1} width={width} ink={pageInk} placeholder={placeholder} linksEnabled={!annotating} />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
