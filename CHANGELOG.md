@@ -2,6 +2,10 @@
 
 All releases of Flowplan, newest first. Written by the release workflow: the curated notes of release-notes/ where a release has them, and its commits.
 
+## v0.13.0 – 2026-12-02
+
+- Keep GitHub release notes within the body limit ([c5031fa](https://github.com/ivan-kozhan/flowplan/commit/c5031fa837074a91bc00451d8837ffe06d9da331))
+
 ## v0.12.4 – 2026-12-02
 
 ### New
