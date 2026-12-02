@@ -90,17 +90,27 @@ export function curatedMarkdown(notes, url) {
 }
 
 const NO_CHANGES = "- Maintenance release without code changes.";
+const GITHUB_BODY_LIMIT = 125_000;
+// Include the trailing newline written by the CLI and count UTF-8 bytes
+// so multibyte commit subjects also fit within GitHub's character limit.
+const fitsGitHub = (body) => Buffer.byteLength(body) + 1 <= GITHUB_BODY_LIMIT;
 // The commits under the curated notes, folded away.
 const allCommits = (lines) => `<details>\n<summary>All commits</summary>\n\n${(lines.length ? lines : [NO_CHANGES]).join("\n")}\n\n</details>`;
 
 // The body of the GitHub release.
 export function renderNotes({ version, previous, commits, curated, url }) {
   const lines = commitLines(commits, url);
-  const body = curated ? `${curatedMarkdown(curated, url)}\n\n${allCommits(lines)}` : ["## Changes", "", ...(lines.length ? lines : [NO_CHANGES])].join("\n");
+  const highlights = curated ? curatedMarkdown(curated, url) : "## Changes";
+  const details = curated ? allCommits(lines) : (lines.length ? lines : [NO_CHANGES]).join("\n");
   const link = previous
     ? `**Full changelog:** [${previous}...v${version}](${url}/compare/${previous}...v${version})`
     : `**Full history:** [commits](${url}/commits/v${version})`;
-  return `${body}\n\n${link}`;
+  const body = `${highlights}\n\n${details}\n\n${link}`;
+  if (fitsGitHub(body)) return body;
+
+  const fullNotes = `[Read the complete release notes and commit list in CHANGELOG.md](${url}/blob/v${version}/CHANGELOG.md).\n\n${link}`;
+  const summary = `${highlights}\n\n${fullNotes}`;
+  return fitsGitHub(summary) ? summary : fullNotes;
 }
 
 // The version's section of CHANGELOG.md.

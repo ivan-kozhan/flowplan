@@ -283,6 +283,25 @@ test("release script with a curated file: English sections, issue links, the com
   assert.match(updated, /## v1\.2\.3 – 2026-11-10\n\n- older\n$/);
 });
 
+test("oversized GitHub notes keep curated highlights and link to the full history", () => {
+  const commits = Array.from({ length: 1_500 }, (_, index) => ({
+    sha: index.toString(16).padStart(40, "0"),
+    subject: `Change ${index} ${"📄".repeat(50)}`,
+  }));
+  const input = {
+    version: "1.2.4", previous: "", date: "2026-11-12", commits,
+    curated: { features: [item("PDF outline")] }, url: URL_,
+  };
+  for (const curated of [input.curated, null]) {
+    const body = script.renderNotes({ ...input, curated });
+    assert.ok(Buffer.byteLength(body + "\n") <= 125_000);
+    assert.match(body, /\*\*Full history:\*\* \[commits\]/);
+    assert.match(body, /\/blob\/v1\.2\.4\/CHANGELOG\.md/);
+    if (curated) assert.match(body, /### New\n\n- PDF outline/);
+  }
+  assert.match(script.changelogSection(input), /Change 1499/);
+});
+
 test("release script reads and checks the version's file", () => {
   const dir = mkdtempSync(join(tmpdir(), "flowplan-notes-script-"));
   assert.equal(script.readCurated("1.2.4", dir), null, "no file: null (the workflow warns)");
