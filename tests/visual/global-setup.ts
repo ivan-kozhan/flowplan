@@ -8,7 +8,8 @@ import { FIXED_TIME, STATE_FILE, STORAGE_FILE } from "./shared";
 // One production server with an empty data directory for the whole run, an
 // account and fixed example content (scripts/production-server.mjs).
 export default async function globalSetup() {
-  const server = await startProductionServer();
+  // Keep the settings screenshots independent of newly published releases.
+  const server = await startProductionServer({ env: { FLOWPLAN_UPDATE_CHECK: "off" } });
   const api = await request.newContext({ baseURL: server.origin, extraHTTPHeaders: { "Accept-Language": "de-DE,de;q=0.9" } });
   const ids = await seedAccount(api, server.origin);
   fixEditTimes(server.data);
