@@ -8,7 +8,7 @@
 // file-page-uploads.tsx shows it) so the tests can drive it.
 import { isCancelled, sendWithProgress, type Progress } from "./upload-progress";
 
-export type FilePagePlace = { spaceId: string; parentId: string | null };
+export type FilePagePlace = { spaceId: string; parentId: string | null; libraryRole?: "page" };
 export type CreatedFilePage = { id: string; title: string; spaceId: string; parentId: string | null };
 export type FilePageUpload = {
   key: number;
@@ -31,6 +31,7 @@ export function filePageForm(file: File, place: FilePagePlace) {
   form.set("purpose", "page");
   form.set("spaceId", place.spaceId);
   if (place.parentId) form.set("parentId", place.parentId);
+  if (place.libraryRole) form.set("libraryRole", place.libraryRole);
   form.set("file", file);
   return form;
 }

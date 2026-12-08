@@ -1343,6 +1343,7 @@ CommandPageCreate = TypedDict("CommandPageCreate", {
     "title": str,  # Required unless `templateId` or `starterTemplate` is given: from a template the given title wins, without one the page takes the template's name
     "kind": Literal["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow"],  # Default: document
     "parentId": str,  # Parent page in the same space
+    "libraryRole": Literal["page"],  # Show as a direct page when placed immediately below a library book
     "parentRowId": str,  # A record of the parent database (`parentId`): the page goes below that record and inherits its access. Needs edit rights on the record
     "databaseKind": Literal["tasks", "documents", "contacts", "empty", "flashcards"],
     "templateId": str,  # A saved page template of the workspace. A document template's placeholders (`{{Title}}`, `{{Today}}`, `{{Now}}`, `{{Creator}}`, `{{Me}}`, `{{Space}}` and `{{Property name}}`) in its title, text and text properties are filled once, from the new page
@@ -2755,6 +2756,7 @@ UploadFileForm = TypedDict("UploadFileForm", {
     "rowId": str,
     "spaceId": str,
     "parentId": str,
+    "libraryRole": Literal["page"],
     "file": Required[FormFile],
     "purpose": Literal["cover", "e2ee", "comment", "page"],
     "fileId": str,
@@ -3119,11 +3121,11 @@ class FlowplanClient:
         return self._json("GET", "/api/library", query=dict(query) if query else None, headers=headers)
 
     def library_search(self, query: "LibrarySearchQuery", headers: Optional[dict[str, str]] = None) -> "LibrarySearch":
-        """Search the library — Searches all shelves at once and groups the hits by level: `shelves` (space names), `books` and `chapters` (titles of top-level pages and their sub-pages) and `pages` – titles further down, then text, records, comments and files of any page of a book, with a snippet (matches between U+0002 and U+0003). Titles match the words of `q` (whole and leading matches first, then the tree's order); the content comes from the full-text search (`GET /api/search`, same query language, journal days left out) limited to the shelves. `path` leads from the shelf down to the hit's parent (for a record, comment or file: to its page). At most 50 hits per group; `total` counts them all. Same permissions as the search. Answered with `Cache-Control: no-store`. (GET /api/library/search)"""
+        """Search the library — Searches all shelves at once and groups the hits by library role: `shelves` (space names), `books` and `chapters` (titles of books and chapters) and `pages` – titles of direct pages and pages within chapters, then text, records, comments and files of any page of a book, with a snippet (matches between U+0002 and U+0003). Titles match the words of `q` (whole and leading matches first, then the tree's order); the content comes from the full-text search (`GET /api/search`, same query language, journal days left out) limited to the shelves. `path` leads from the shelf down to the hit's parent (for a record, comment or file: to its page). At most 50 hits per group; `total` counts them all. Same permissions as the search. Answered with `Cache-Control: no-store`. (GET /api/library/search)"""
         return self._json("GET", "/api/library/search", query=dict(query) if query else None, headers=headers)
 
     def space_library(self, space_id: str, headers: Optional[dict[str, str]] = None) -> "Library":
-        """A space as a library — The space's top-level pages as books, their sub-pages as chapters and the chapters' sub-pages as pages, in the order of the page tree – only pages you may read (journals behind a PIN not entered, encrypted spaces and journal days left out). `pages` counts a book's pages including the book's own page, `below` the pages under a chapter or page, `updatedAt` of a book is the latest change in it. `space.library` says whether the space is shown as a library (“Show as library” in the space's settings; `library` of `space.update`); the answer is the same either way. Answered with `Cache-Control: no-store`. (GET /api/spaces/{spaceId}/library)"""
+        """A space as a library — The space's top-level pages as books, with direct pages and chapters in `contents` in tree order – only pages you may read (journals behind a PIN not entered, encrypted spaces and journal days left out). `pages` counts a book's pages including the book's own page, `below` the pages under a chapter or page, `updatedAt` of a book is the latest change in it. `space.library` says whether the space is shown as a library (“Show as library” in the space's settings; `library` of `space.update`); the answer is the same either way. Answered with `Cache-Control: no-store`. (GET /api/spaces/{spaceId}/library)"""
         return self._json("GET", "/api/spaces/" + _p(space_id) + "/library", headers=headers)
 
     def search_recent(self, query: "SearchRecentQuery", headers: Optional[dict[str, str]] = None) -> list["RecentVisit"]:

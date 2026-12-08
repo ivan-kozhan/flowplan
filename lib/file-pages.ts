@@ -31,8 +31,9 @@ export const filePagePlaceSchema = z.object({
   spaceId: z.uuid(),
   // Below this page; none: at the top level of the space.
   parentId: z.uuid().nullish(),
+  libraryRole: z.literal("page").optional(),
 });
-export type FilePagePlace = { workspaceId: string; spaceId: string; parentId: string | null };
+export type FilePagePlace = { workspaceId: string; spaceId: string; parentId: string | null; libraryRole?: "page" };
 
 type SpaceRow = Space & { encrypted?: number; encrypt_titles?: number };
 const writes = (role: string | null) => role === "editor" || role === "owner";
@@ -43,7 +44,8 @@ const writes = (role: string | null) => role === "editor" || role === "owner";
 // not behind a journal PIN. page.create checks all of it again. `kind`:
 // the page made there (a spreadsheet as a database, lib/sheet-database.ts).
 export async function filePagePlace(user: Identity, raw: unknown, kind: "document" | "database" = "document"): Promise<FilePagePlace> {
-  const { spaceId, parentId } = filePagePlaceSchema.parse(raw);
+  const { spaceId, parentId, libraryRole } = filePagePlaceSchema.parse(raw);
+  if (libraryRole && !parentId) throw new HttpError(400, ct("Das Buch der Seite fehlt.", "The page needs a book."));
   const space = await one<SpaceRow>("SELECT * FROM spaces WHERE id=? AND deleted_at IS NULL", spaceId);
   if (!space) throw new HttpError(404, ct("Bereich nicht gefunden.", "Space not found."));
   await requireMember(user, space.workspace_id, "editor");
@@ -56,7 +58,7 @@ export async function filePagePlace(user: Identity, raw: unknown, kind: "documen
     await requireUnlocked(user, parent);
     if (parent.space_id !== space.id) throw new HttpError(400, ct("Die Seite liegt in einem anderen Bereich.", "The page is in another space."));
   }
-  return { workspaceId: space.workspace_id, spaceId: space.id, parentId: parentId ?? null };
+  return { workspaceId: space.workspace_id, spaceId: space.id, parentId: parentId ?? null, ...(libraryRole && { libraryRole }) };
 }
 
 // The document of a page made from a file: the file's block and an empty
@@ -83,7 +85,7 @@ export async function createFilePage(
     create: async () => {
       const created = (await command(
         user,
-        { action: "page.create", workspaceId: place.workspaceId, spaceId: place.spaceId, ...(place.parentId ? { parentId: place.parentId } : {}), title, kind: "document" },
+        { action: "page.create", workspaceId: place.workspaceId, spaceId: place.spaceId, parentId: place.parentId, libraryRole: place.libraryRole, title, kind: "document" },
         true,
       )) as { id: string };
       await run("UPDATE documents SET html=?,state=? WHERE page_id=?", html, htmlState(html), created.id);

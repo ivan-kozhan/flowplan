@@ -1802,6 +1802,8 @@ async function runCommand(
         if (!s || !["editor", "owner"].includes(await spaceRole(user, s) || ""))
           throw new HttpError(403, "Kein Zugriff auf Bereich.");
         const parent = b.parentId ? uuid.parse(b.parentId) : null;
+        const libraryRole = z.literal("page").optional().parse(b.libraryRole);
+        if (libraryRole && !parent) throw new HttpError(400, ct("Das Buch der Seite fehlt.", "The page needs a book."));
         // Below a record of the parent database (#231, lib/record-pages.ts).
         const parentRow = b.parentRowId ? uuid.parse(b.parentRowId) : null;
         if (parentRow && !parent) throw new HttpError(400, "Die Datenbank des Eintrags fehlt.");
@@ -1857,6 +1859,7 @@ async function runCommand(
           parent,
           b.aiDatabase !== undefined ? "empty" : z.enum(databaseKinds).default("tasks").parse(b.databaseKind ?? undefined),
           claimed?.id,
+          { libraryRole },
         );
         if (firstSheet) await run("UPDATE notebook_sheets SET id=? WHERE page_id=?", firstSheet, created);
         if (parentRow) await run("UPDATE pages SET parent_row_id=? WHERE id=?", parentRow, created);

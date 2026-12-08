@@ -15,7 +15,7 @@ import { all, one, sql } from "./db";
 import { HttpError } from "./auth";
 import { filterAsync } from "./each-async";
 import { lockedPageIds } from "./journal-extras";
-import { libraryBooks, libraryIndex, libraryShelves, readingNow, type LibraryBook, type LibraryPlace } from "./library";
+import { libraryBooks, libraryIndex, libraryShelves, readingNow, type LibraryBook, type LibraryChapter, type LibraryEntry, type LibraryPlace } from "./library";
 import { isGuest, memberRole, pageRole, requireMember, spaceRole, workspaceRoles } from "./permissions";
 import { SPACE_ORDER } from "./space-order";
 import { MARK_START, searchWorkspace, type SearchResult } from "./search-index";
@@ -49,13 +49,17 @@ const bookBrief = (book: LibraryBook<Page>) => ({
   updatedAt: book.updatedAt,
   chapters: book.chapters.length,
 });
+const entryBrief = (entry: LibraryEntry<Page>) => ({ ...brief(entry.page), below: entry.below });
+const chapterBrief = (chapter: LibraryChapter<Page>) => ({
+  ...entryBrief(chapter),
+  pages: chapter.pages.map(entryBrief),
+});
 const bookFull = (book: LibraryBook<Page>) => ({
   ...bookBrief(book),
-  chapters: book.chapters.map((chapter) => ({
-    ...brief(chapter.page),
-    below: chapter.below,
-    pages: chapter.pages.map((entry) => ({ ...brief(entry.page), below: entry.below })),
-  })),
+  chapters: book.chapters.map(chapterBrief),
+  contents: book.contents.map((entry) =>
+    entry.type === "chapter" ? { type: entry.type, ...chapterBrief(entry) } : { type: entry.type, ...entryBrief(entry) },
+  ),
 });
 
 export async function spaceLibrary(user: Identity, spaceId: string) {
@@ -157,7 +161,7 @@ export type LibraryHit = {
   icon: string;
   kind: string;
   spaceId: string;
-  // 0 book, 1 chapter, 2 … a page further down; the shelf's hits have none.
+  // Depth from the book. A chapter or a direct page can be at depth 1.
   level?: number;
   // From the book down to the page (titles and ids), the shelf first.
   path: { id: string; title: string }[];
@@ -220,7 +224,7 @@ export async function searchLibrary(user: Identity, workspaceId: string, rawQuer
       const rank = titleRank(page.title, folded);
       if (rank === null) continue;
       const hit: LibraryHit = { id, title: page.title, icon: page.icon, kind: page.kind, spaceId: place.spaceId, level: place.level, path: pathOf(place) };
-      (place.level === 0 ? books : place.level === 1 ? chapters : titled).push({ hit, rank, order });
+      (place.level === 0 ? books : place.chapter?.id === id ? chapters : titled).push({ hit, rank, order });
     }
   }
   // Text, records, comments and files of the books' pages.

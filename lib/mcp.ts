@@ -929,7 +929,7 @@ const tools: Tool[] = [
     name: "get_library",
     title: "Library and books",
     description:
-      "With spaceId: that space as a library – its top-level pages as books (with the number of pages and the latest change), their sub-pages as chapters and the chapters' sub-pages, in the order of the page tree. With workspaceId instead: the workspace's library – every space shown as a library (list_workspaces: library: true) is a shelf with its books, split into your own private shelves (personal) and shared ones, plus continueReading (the page you visited last per book). Only pages you can read; who sees a shelf or book follows the space's access and the page's sharing.",
+      "With spaceId: that space as a library. Its top-level pages are books, with page counts, latest changes and ordered contents containing direct pages and chapters. With workspaceId instead: the workspace's library – every space shown as a library (list_workspaces: library: true) is a shelf with its books, split into your own private shelves (personal) and shared ones, plus continueReading (the page you visited last per book). Only pages you can read; who sees a shelf or book follows the space's access and the page's sharing.",
     input: z
       .object({ spaceId: id("Space ID from list_workspaces").optional(), workspaceId: id("Workspace ID: all shelves of its library").optional() })
       .refine((a) => !!a.spaceId || !!a.workspaceId, { message: "spaceId or workspaceId is required" }),
@@ -942,7 +942,7 @@ const tools: Tool[] = [
     name: "search_library",
     title: "Search the library",
     description:
-      "Searches all shelves of a workspace's library (spaces shown as a library) and groups the hits by level: shelves (space names), books and chapters (titles of top-level pages and their sub-pages) and pages (titles further down, then text, records, comments and files with a snippet). Each hit has its path from the shelf down. Same query language and permissions as search; journal days are left out.",
+      "Searches all shelves of a workspace's library. Results group into shelves, books, chapters and pages. The pages group includes direct pages and pages within chapters, followed by content matches with snippets. Each hit has its path from the shelf down. The query language and permissions follow workspace search. Journal days are excluded.",
     input: z.object({
       workspaceId: id("Workspace ID"),
       query: z.string().min(1).max(500).describe("Search words and filters"),

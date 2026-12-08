@@ -1,0 +1,10 @@
+# Overlay for an existing Flowplan deployment. Set FLOWPLAN_SOURCE_DIR to the
+# absolute checkout path when the main Compose file is in another directory.
+# Keep the main deployment's project name and volumes.
+services:
+  flowplan:
+    image: flowplan:dev
+    pull_policy: build
+    build:
+      context: ${FLOWPLAN_SOURCE_DIR:-.}
+      dockerfile: Dockerfile

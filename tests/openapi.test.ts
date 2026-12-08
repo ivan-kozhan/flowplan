@@ -82,7 +82,7 @@ test("the command endpoint describes every action a token may send", () => {
 });
 
 test("every route handler under app/api (behind its one catch-all route) is described or named as outside the token API", () => {
-  const files = walk("app/api").filter((f) => f.endsWith("/handler.ts"));
+  const files = walk("app/api").map((file) => file.replaceAll("\\", "/")).filter((file) => file.endsWith("/handler.ts"));
   assert.ok(files.includes("app/api/[...path]/handler.ts"));
   const specPaths = Object.keys(paths);
   for (const file of files) {

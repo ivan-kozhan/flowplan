@@ -12,7 +12,7 @@ process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-library-"))
 const { id, run, one } = await import("../lib/db");
 const { command, bootstrap } = await import("../lib/api");
 const { createWorkspace } = await import("../lib/seed");
-const { spaceLibrary } = await import("../lib/library-server");
+const { searchLibrary, spaceLibrary } = await import("../lib/library-server");
 const { bookNavigation, bookOf, continueReading, firstPage, libraryBooks, libraryHash, overviewHash, parseLibraryHash } = await import("../lib/library");
 const { isSidebarKey, pruneSidebarKeys } = await import("../lib/sidebar-folds");
 const { stepOf } = await import("../lib/history-nav");
@@ -236,6 +236,35 @@ test("a new book, chapter and page from the library land at the end of their lev
   assert.equal(overviewHash(boot.pages, boot.spaces, book), libraryHash(f.sid, book));
   assert.equal(overviewHash(boot.pages, boot.spaces, chapter), libraryHash(f.sid, f.guide, chapter));
   assert.equal(overviewHash(boot.pages, boot.spaces, pageId), null);
+});
+
+test("direct pages share book order with legacy chapters and open as readable pages", async () => {
+  const f = await fixture();
+  await act(f.owner, { action: "space.update", spaceId: f.sid, name: "Handbook", private: true, library: true });
+  const direct = (await act(f.owner, {
+    action: "page.create", workspaceId: f.wid, spaceId: f.sid, parentId: f.guide, title: "Network manual", libraryRole: "page",
+  })).id as string;
+  await run("UPDATE pages SET position=0 WHERE id=?", direct);
+  const boot = await bootstrap(f.owner, f.wid);
+  assert.equal(overviewHash(boot.pages, boot.spaces, direct), null);
+  assert.equal(overviewHash(boot.pages, boot.spaces, f.internal), libraryHash(f.sid, f.guide, f.internal));
+  assert.equal(firstPage(boot.pages, f.sid, f.guide)?.id, direct);
+  assert.deepEqual(bookNavigation(boot.pages, f.sid, direct)?.path.map((p) => p.id), [f.guide, direct]);
+  assert.equal(bookNavigation(boot.pages, f.sid, direct)?.next?.id, f.linux);
+  assert.equal(bookNavigation(boot.pages, f.sid, f.linux)?.previous?.id, direct);
+  assert.equal(continueReading(boot.pages, f.sid, f.guide, [{ pageId: direct, seenAt: 1 }])?.id, direct);
+  const book = (await spaceLibrary(f.owner, f.sid)).books.find((b) => b.id === f.guide)!;
+  assert.deepEqual(book.contents.map((entry) => [entry.type, entry.id]), [
+    ["page", direct], ["chapter", f.setup], ["chapter", f.internal],
+  ]);
+  assert.deepEqual(book.chapters.map((entry) => entry.id), [f.setup, f.internal]);
+  assert.equal(book.pages, 5);
+  const search = await searchLibrary(f.owner, f.wid, "Network manual");
+  assert.deepEqual(search.pages.map((hit) => hit.id), [direct]);
+  assert.deepEqual(search.chapters, []);
+  const copy = (await act(f.owner, { action: "page.duplicate", pageId: direct })).id as string;
+  const after = await bootstrap(f.owner, f.wid);
+  assert.equal(after.pages.find((p) => p.id === copy)?.library_role, "page");
 });
 
 test("the server's library lists only pages the person may read", async () => {

@@ -4,7 +4,7 @@
 // (POST /api/mobile/capture/save, place "pages").
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -13,6 +13,8 @@ import type { Identity } from "../lib/types";
 const dir = mkdtempSync(join(tmpdir(), "flowplan-file-pages-"));
 process.env.FLOWPLAN_DATA_DIR = dir;
 process.env.FLOWPLAN_OCR = "0";
+const origin = "https://flowplan.example.test";
+process.env.APP_URL = origin;
 const { id, one, all, run } = await import("../lib/db");
 const { command, bootstrap } = await import("../lib/api");
 const { createWorkspace } = await import("../lib/seed");
@@ -23,6 +25,10 @@ const { fileBlock, filePageTitle } = await import("../lib/file-blocks");
 const F = await import("../lib/file-pages");
 const C = await import("../lib/mobile-capture");
 const { uploadPath } = await import("../lib/storage");
+const { cookieName, createSession } = await import("../lib/auth");
+const { filePageForm } = await import("../lib/file-page-uploads");
+const { inRequestScope } = await import("./helpers/next-request");
+const uploadRoute = await import("../app/api/[...path]/handler");
 const route = await import("../app/api/mobile/capture/[action]/handler");
 
 async function account(name: string) {
@@ -78,6 +84,7 @@ test("where pages may go: a space one may create pages in, not encrypted, a pare
   assert.equal((await F.filePagePlace(owner.user, { spaceId: sid, parentId: parent })).parentId, parent);
   const status = (status: number) => (e: { status: number }) => e.status === status;
   await assert.rejects(en(() => F.filePagePlace(viewer.user, { spaceId: sid })), status(403));
+  await assert.rejects(en(() => F.filePagePlace(viewer.user, { spaceId: sid, parentId: parent, libraryRole: "page" })), status(403));
   await assert.rejects(en(() => F.filePagePlace(stranger.user, { spaceId: sid })), status(403));
   await assert.rejects(en(() => F.filePagePlace(owner.user, { spaceId: secret })), status(409));
   await assert.rejects(en(() => F.filePagePlace(owner.user, { spaceId: otherSpace, parentId: parent })), status(400));
@@ -86,11 +93,12 @@ test("where pages may go: a space one may create pages in, not encrypted, a pare
 });
 
 test("a file becomes a document of its own, titled with its name, with the file's block and a line below", async () => {
-  const place = await F.filePagePlace(owner.user, { spaceId: sid, parentId: parent });
+  const place = await F.filePagePlace(owner.user, { spaceId: sid, parentId: parent, libraryRole: "page" });
   const fileId = id();
   const made = await F.createFilePage(owner.user, place, { id: fileId, name: "Site plan.pdf", mime: "application/pdf", content: pdf });
   const page = (await one<{ title: string; kind: string; parent_id: string; space_id: string }>("SELECT title,kind,parent_id,space_id FROM pages WHERE id=?", made.pageId))!;
   assert.deepEqual(page, { title: "Site plan", kind: "document", parent_id: parent, space_id: sid });
+  assert.equal((await one<{ library_role: string }>("SELECT library_role FROM pages WHERE id=?", made.pageId))!.library_role, "page");
   assert.equal(made.file, `/api/files/${fileId}`);
   assert.match(made.url, new RegExp(`page=${made.pageId}`));
   assert.equal((await one<{ page_id: string }>("SELECT page_id FROM files WHERE id=?", fileId))!.page_id, made.pageId);
@@ -112,7 +120,7 @@ test("a file becomes a document of its own, titled with its name, with the file'
 });
 
 test("a refused file leaves no page: quota and a failing write roll back together", async () => {
-  const place = await F.filePagePlace(owner.user, { spaceId: sid });
+  const place = await F.filePagePlace(owner.user, { spaceId: sid, parentId: parent, libraryRole: "page" });
   const before = await pageCount();
   // (quota_mb is a whole number on PostgreSQL: 1 MB and a file just over it.)
   await run("UPDATE workspaces SET quota_mb=? WHERE id=?", 1, wid);
@@ -126,6 +134,59 @@ test("a refused file leaves no page: quota and a failing write roll back togethe
   await assert.rejects(F.createFilePage(owner.user, place, { id: taken, name: "Clash.pdf", mime: "application/pdf", content: pdf }));
   assert.equal(await pageCount(), before);
   assert.equal(await one("SELECT 1 x FROM files WHERE id=?", taken), undefined);
+});
+
+async function postUpload(user: Identity, form: FormData) {
+  const { token } = await createSession(user.id, [], undefined, {}, new Headers());
+  const encoded = new Request(`${origin}/api/upload`, { method: "POST", body: form });
+  const body = await encoded.arrayBuffer();
+  const req = new Request(encoded.url, {
+    method: "POST", body,
+    headers: { origin, cookie: `${cookieName}=${token}`, "content-type": encoded.headers.get("content-type")!, "content-length": String(body.byteLength) },
+  });
+  const { value } = await inRequestScope(req, () => uploadRoute.POST(req as never, { params: Promise.resolve({ path: ["upload"] }) }));
+  return value;
+}
+
+test("the book PDF upload preserves the direct-page marker and rejects viewers", async () => {
+  const form = filePageForm(new File([new Uint8Array(pdf)], "Book manual.pdf", { type: "application/pdf" }), {
+    spaceId: sid, parentId: parent, libraryRole: "page",
+  });
+  const before = await pageCount();
+  assert.equal((await postUpload(viewer.user, form)).status, 403);
+  assert.equal(await pageCount(), before);
+  const response = await postUpload(owner.user, form);
+  assert.equal(response.status, 200, await response.clone().text());
+  const { page, url } = await response.json();
+  assert.equal(page.parentId, parent);
+  assert.equal(page.title, "Book manual");
+  assert.equal((await one<{ library_role: string }>("SELECT library_role FROM pages WHERE id=?", page.id))!.library_role, "page");
+  assert.ok((await html(page.id)).includes(`data-pdf="${url}"`));
+});
+
+test("an encrypted book's direct page accepts the editor's encrypted PDF upload", async () => {
+  const { newSpaceKey, encryptFile, decryptFile } = await import("../lib/e2ee");
+  const { id: book } = await command(owner.user, { action: "page.create", workspaceId: wid, spaceId: secret, title: "Secret book" }) as { id: string };
+  const { id: pageId } = await command(owner.user, {
+    action: "page.create", workspaceId: wid, spaceId: secret, parentId: book, title: "Manual", libraryRole: "page",
+  }) as { id: string };
+  const original = { name: "Manual.pdf", mime: "application/pdf", bytes: new Uint8Array(pdf) };
+  const directUpload = filePageForm(new File([original.bytes], original.name, { type: original.mime }), {
+    spaceId: secret, parentId: book, libraryRole: "page",
+  });
+  assert.equal((await postUpload(owner.user, directUpload)).status, 409);
+
+  const key = await newSpaceKey(1);
+  const encrypted = await encryptFile(key, pageId, original);
+  const attachment = new FormData();
+  attachment.set("pageId", pageId);
+  attachment.set("purpose", "e2ee");
+  attachment.set("file", new File([new Uint8Array(encrypted)], "encrypted.bin", { type: "application/octet-stream" }));
+  const response = await postUpload(owner.user, attachment);
+  assert.equal(response.status, 200, await response.clone().text());
+  const { id: fileId } = await response.json();
+  assert.equal((await one<{ page_id: string }>("SELECT page_id FROM files WHERE id=?", fileId))!.page_id, pageId);
+  assert.deepEqual(await decryptFile(() => key, pageId, readFileSync(uploadPath(fileId))), original);
 });
 
 test("capture targets list the spaces one may make pages in; old fields stay", async () => {

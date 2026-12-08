@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { samplePdf } from "../helpers/pdf";
 
 // Books are like shelves (#329 follow-up): "Neues Buch" asks for a name in
 // a small dialog that keeps its place while typing, and the new book opens
@@ -84,7 +85,7 @@ test("Neues Buch: a small dialog that stays in place, the new book opens as its 
   await expect(page).toHaveURL(new RegExp(`#library/${f.spaceId}/[0-9a-f-]{36}$`));
   await expect(bookOverview(page, `Neues Buch ${tag}`)).toBeVisible();
   await expect(page.getByLabel("Dokumentinhalt", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Noch keine Kapitel" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dieses Buch ist leer" })).toBeVisible();
   const bookId = page.url().split("/").pop()!;
 
   // "Neues Kapitel": the chapter's overview, a directory of its pages.
@@ -112,17 +113,54 @@ test("Neues Buch: a small dialog that stays in place, the new book opens as its 
   await expect(page).toHaveURL(new RegExp(`#library/${f.spaceId}/${bookId}/[0-9a-f-]{36}$`));
   await expect(page.getByRole("navigation", { name: "Seiten des Kapitels" }).getByRole("link", { name: "Worum es geht" })).toBeVisible();
 
-  // "Neue Seite" from the book's overview: into a chapter to choose.
+  // "Neue Seite" from the book's overview: directly into the book.
   await page.goto(`/#library/${f.spaceId}/${bookId}`);
   await page.locator(".library-toolbar").getByRole("button", { name: "Neue Seite" }).click();
   const fromBook = page.getByRole("dialog", { name: "Neue Seite" });
+  await expect(fromBook).toContainText(`Im Buch „Neues Buch ${tag}“`);
   await fromBook.getByRole("textbox", { name: "Name der Seite" }).fill("Zweite Seite");
   await fromBook.getByRole("button", { name: "Seite erstellen" }).click();
   await expect(page.getByLabel("Dokumentinhalt", { exact: true })).toBeVisible();
+  const directPageId = page.url().split("#page=")[1];
+  const directPage = await (await page.request.get(`/api/pages/${directPageId}`)).json();
+  expect(directPage.page.parent_id).toBe(bookId);
   await page.goto(`/#library/${f.spaceId}/${bookId}`);
   const contents = page.getByRole("navigation", { name: "Inhaltsverzeichnis" });
   await expect(contents.getByRole("link")).toHaveText(["Einleitung", "Worum es geht", "Zweite Seite"]);
   expect(errors).toEqual([]);
+});
+
+test("upload a PDF directly into an empty book", async ({ page }, info) => {
+  const f = await setup(page, `PDF ${info.project.name} ${Date.now()}`);
+  const { id: bookId } = await (await page.request.post("/api/command", {
+    headers: { origin },
+    data: { action: "page.create", workspaceId: f.boot.workspace.id, spaceId: f.spaceId, title: "PDF-Handbuch" },
+  })).json();
+  const overview = `/#library/${f.spaceId}/${bookId}`;
+  await page.goto(overview);
+  const toolbar = page.locator(".library-toolbar");
+  await expect(toolbar.getByRole("button", { name: "Neue Seite" })).toBeVisible();
+  if (info.project.name === "mobile" && !(await page.locator(".app-shell").getAttribute("class"))?.includes("nav-open"))
+    await page.locator(".topbar").getByRole("button", { name: "Navigation öffnen", exact: true }).click();
+  const tree = page.locator(`.sidebar .nav-section[data-space-id="${f.spaceId}"] .space-toggle`);
+  if (await tree.getAttribute("aria-expanded") === "false") await tree.click();
+  await page.getByRole("button", { name: "Unterseite in PDF-Handbuch hinzufügen", exact: true }).click();
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("dialog", { name: "Neue Seite" }).getByRole("button", { name: "Datei hochladen …", exact: true }).click();
+  await (await chooserPromise).setFiles({
+    name: "Lageplan.pdf", mimeType: "application/pdf", buffer: samplePdf(["Lageplan"]),
+  });
+  const contents = page.getByRole("navigation", { name: "Inhaltsverzeichnis" });
+  const link = contents.getByRole("link", { name: "Lageplan" });
+  await expect(link).toHaveAttribute("href", /^#page=/, { timeout: 20_000 });
+  await page.reload();
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page.getByRole("navigation", { name: "Im Buch" }).getByRole("link", { name: "PDF-Handbuch" })).toBeVisible();
+  await page.getByRole("button", { name: "PDF „Lageplan.pdf“ öffnen" }).click();
+  const viewer = page.getByRole("dialog", { name: "Lageplan.pdf" });
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator("canvas.pdf-page")).toHaveCount(1, { timeout: 20_000 });
 });
 
 test("a book's own text shows above its contents; links to the book land on the overview", async ({ page }, info) => {

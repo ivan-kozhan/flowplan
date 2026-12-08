@@ -41,6 +41,9 @@ test("the form names the place before the file", () => {
   const form = filePageForm(file("a.pdf"), { spaceId: space, parentId: parent });
   assert.deepEqual([...form.keys()], ["purpose", "spaceId", "parentId", "file"]);
   assert.equal(form.get("purpose"), "page");
+  const direct = filePageForm(file("a.pdf"), { spaceId: space, parentId: parent, libraryRole: "page" });
+  assert.deepEqual([...direct.keys()], ["purpose", "spaceId", "parentId", "libraryRole", "file"]);
+  assert.equal(direct.get("libraryRole"), "page");
   assert.deepEqual([...filePageForm(file("a.pdf"), { spaceId: space, parentId: null }).keys()], ["purpose", "spaceId", "file"]);
   assert.equal(carriesFiles(["Files"]), true);
   assert.equal(carriesFiles(["application/x-flowplan-page", "text/html"]), false);

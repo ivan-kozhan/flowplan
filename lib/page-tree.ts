@@ -131,6 +131,10 @@ export async function duplicatePages(
         owner.id,
         p.id === root?.id ? `${p.title} ${ct("(Kopie)", "(copy)")}` : p.title,
         p.kind,
+        null,
+        undefined,
+        undefined,
+        { libraryRole: p.library_role },
       ),
     );
     // Tags and property values (lib/page-properties-server.ts).

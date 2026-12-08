@@ -48,6 +48,7 @@ export type NewOfflinePage = {
   workspaceId: string;
   spaceId: string;
   parentId: string | null;
+  libraryRole?: "page";
   kind: OfflinePageKind;
   title: string;
   databaseKind?: string;
@@ -68,6 +69,7 @@ export function pageChange(input: NewOfflinePage): OfflinePageChange {
     workspaceId: input.workspaceId,
     spaceId: input.spaceId,
     parentId: input.parentId,
+    ...(input.libraryRole && { libraryRole: input.libraryRole }),
     pageKind: kind,
     title: input.title,
     icon: template?.icon || kindIcon(kind),
@@ -94,6 +96,7 @@ export function createCommand(change: OfflinePageChange, hasContent: boolean): R
     workspaceId: change.workspaceId,
     spaceId: change.spaceId,
     parentId: change.parentId,
+    ...(change.libraryRole && { libraryRole: change.libraryRole }),
     title: change.title,
     kind: change.pageKind,
     pageId: change.pageId,
@@ -205,6 +208,7 @@ export function localPage(change: OfflinePageChange, userId: string, offline: Lo
     workspace_id: change.workspaceId,
     space_id: change.spaceId,
     parent_id: change.parentId,
+    library_role: change.libraryRole,
     title: change.title,
     icon: change.icon,
     cover: "",

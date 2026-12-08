@@ -238,11 +238,13 @@ test("a SQLite database at main's schema 93 (files in the trash, no seq) upgrade
   }
   old.exec("CREATE TRIGGER pages_created_at AFTER INSERT ON pages WHEN NEW.created_at IS NULL BEGIN UPDATE pages SET created_at=CURRENT_TIMESTAMP WHERE rowid=NEW.rowid; END");
   old.exec("INSERT INTO spaces(id,name) VALUES('s93','Alt')");
+  old.exec("ALTER TABLE pages DROP COLUMN library_role");
   old.exec("PRAGMA user_version=93");
   legacy.migrateFile(old);
   const version = (old.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
   assert.equal(version, legacy.SCHEMA_VERSION);
-  assert.equal(legacy.SCHEMA_VERSION, 146);
+  assert.equal(legacy.SCHEMA_VERSION, 147);
+  assert.ok((old.prepare("PRAGMA table_info(pages)").all() as { name: string }[]).some((column) => column.name === "library_role"));
   for (const table of [...legacy.SEQ_TABLES, "pages"])
     assert.ok((old.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === "seq"), table);
   // Existing rows get their order, new ones one from the trigger.

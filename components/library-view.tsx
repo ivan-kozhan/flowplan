@@ -1,7 +1,7 @@
 "use client";
 // A space as a library (#329, #library/<space>[/<book>[/<chapter>]]): the
 // books – the space's top-level pages – as cards; a book's overview with
-// its own text, its chapters (sub-pages) and their pages; a chapter's
+// its own text, its direct pages and chapters; a chapter's
 // overview with its text and its pages. Books and chapters are directories
 // ("books are like shelves"), the editor comes with the pages
 // (lib/library.ts opensAsOverview). Everything comes from the pages the
@@ -73,9 +73,7 @@ export default function LibraryView({
   visits: { pageId: string; seenAt: number }[];
   clock: number | null;
   canEdit: boolean;
-  // A book (parent null), a chapter (parent: the book) or a page (parent:
-  // its chapter), a document with this name; its id, null when it failed.
-  onCreate: (parentId: string | null, title: string) => Promise<string | null>;
+  onCreate: (parentId: string | null, title: string, libraryRole?: "page") => Promise<string | null>;
   userId?: string;
   // May change who sees the shelf (space and workspace owners).
   manage?: boolean;
@@ -97,16 +95,16 @@ export default function LibraryView({
   // Created: a book or chapter shows its overview, a page opens to write.
   const created = async (parentId: string | null, title: string) => {
     const kind = create?.kind;
-    const id = await onCreate(parentId, title);
+    const id = await onCreate(parentId, title, create?.kind === "page" && create.parentKind === "book" ? "page" : undefined);
     if (!id) return null;
     setCreate(null);
     location.hash =
       kind === "book" ? libraryHash(space.id, id) : kind === "chapter" && book ? libraryHash(space.id, book.page.id, id) : pageLocationHash({ pageId: id }).slice(1);
     return id;
   };
-  const newPageIn = (c: LibraryChapter<Page>): LibraryCreate => ({ kind: "page", parentId: c.page.id, place: untitled(t, c.page.title) });
-  // Chapters a page can go into from the book's overview: those that are directories.
-  const chapterChoices = book ? book.chapters.filter((c) => opensAsOverview(c.page, 1)).map((c) => ({ id: c.page.id, title: c.page.title })) : [];
+  const newPageIn = (parent: Page, parentKind: "book" | "chapter"): LibraryCreate => ({
+    kind: "page", parentId: parent.id, parentKind, parentTitle: untitled(t, parent.title),
+  });
   const missing = (bookId && !book) || (chapterId && !chapter);
   return (
     <div className="utility-content library-view">
@@ -163,19 +161,19 @@ export default function LibraryView({
             {canEdit && book && !chapter && (
               <button
                 type="button"
-                className={`button compact${chapterChoices.length ? "" : " primary"}`}
+                className="button compact"
                 onClick={() => setCreate({ kind: "chapter", parentId: book.page.id, bookTitle: untitled(t, book.page.title) })}
               >
                 <Plus size={15} aria-hidden /> {t("Neues Kapitel", "New chapter")}
               </button>
             )}
-            {canEdit && book && !chapter && chapterChoices.length > 0 && (
-              <button type="button" className="button primary compact" onClick={() => setCreate({ kind: "page", parentId: "", chapters: chapterChoices })}>
+            {canEdit && book && !chapter && (
+              <button type="button" className="button primary compact" onClick={() => setCreate(newPageIn(book.page, "book"))}>
                 <Plus size={15} aria-hidden /> {t("Neue Seite", "New page")}
               </button>
             )}
             {canEdit && chapter && opensAsOverview(chapter.page, 1) && (
-              <button type="button" className="button primary compact" onClick={() => setCreate(newPageIn(chapter))}>
+              <button type="button" className="button primary compact" onClick={() => setCreate(newPageIn(chapter.page, "chapter"))}>
                 <Plus size={15} aria-hidden /> {t("Neue Seite", "New page")}
               </button>
             )}
@@ -185,7 +183,7 @@ export default function LibraryView({
           ) : book && chapter ? (
             <ChapterPages chapter={chapter} />
           ) : book ? (
-            <Contents book={book} spaceId={space.id} canEdit={canEdit} onAdd={(c) => setCreate(newPageIn(c))} />
+            <Contents book={book} spaceId={space.id} canEdit={canEdit} onAdd={(c) => setCreate(newPageIn(c.page, "chapter"))} />
           ) : books.length ? (
             <ul className="library-books" aria-label={t("Bücher", "Books")}>
               {books.map((b) => (
@@ -200,8 +198,8 @@ export default function LibraryView({
               <h3>{t("Noch keine Bücher", "No books yet")}</h3>
               <p>
                 {t(
-                  "Jede Seite oben im Bereich ist ein Buch, ihre Unterseiten sind die Kapitel.",
-                  "Every page at the top of the space is a book, its sub-pages are the chapters.",
+                  "Bücher können Seiten und Kapitel enthalten.",
+                  "Books can contain pages and chapters.",
                 )}
               </p>
             </div>
@@ -469,24 +467,40 @@ function OwnText({ page, chapter, canEdit }: { page: Page; chapter: boolean; can
   );
 }
 
-// The table of contents: chapters with their pages, each chapter folds.
+// Direct pages and collapsible chapters in the book's tree order.
 function Contents({ book, spaceId, canEdit, onAdd }: { book: LibraryBook<Page>; spaceId: string; canEdit: boolean; onAdd: (chapter: LibraryChapter<Page>) => void }) {
   const t = useT();
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const baseId = useId();
-  if (!book.chapters.length)
+  if (!book.contents.length)
     return (
       <div className="empty-state library-empty">
         <BookOpen size={34} />
-        <h3>{t("Noch keine Kapitel", "No chapters yet")}</h3>
-        <p>{t("Kapitel ordnen die Seiten des Buchs – lege das erste an.", "Chapters hold the book's pages – create the first one.")}</p>
+        <h3>{t("Dieses Buch ist leer", "This book is empty")}</h3>
       </div>
     );
+  let chapterNumber = 0;
   return (
     <nav aria-label={t("Inhaltsverzeichnis", "Table of contents")}>
       <h2 className="library-contents-heading">{t("Inhalt", "Contents")}</h2>
       <ol className="library-contents">
-        {book.chapters.map((chapter, i) => {
+        {book.contents.map((entry, i) => {
+          if (entry.type === "page") {
+            return (
+              <li key={entry.page.id} className="library-chapter">
+                <div className="library-chapter-row">
+                  <span className="library-fold" aria-hidden />
+                  <a className="library-page-link" href={pageHref(entry.page.id)} data-prefetch-page={entry.page.id}>
+                    <PageIcon name={shownPageIcon(entry.page.icon, entry.page.kind)} size={15} />
+                    <span>{untitled(t, entry.page.title)}</span>
+                  </a>
+                  {entry.below > 0 && <span className="library-count">+{entry.below}</span>}
+                </div>
+              </li>
+            );
+          }
+          const chapter = entry;
+          chapterNumber++;
           const open = !closed.has(chapter.page.id);
           const listId = `${baseId}-${i}`;
           return (
@@ -514,7 +528,7 @@ function Contents({ book, spaceId, canEdit, onAdd }: { book: LibraryBook<Page>; 
                   <span className="library-fold" aria-hidden />
                 )}
                 <span className="library-chapter-number" aria-hidden>
-                  {i + 1}
+                  {chapterNumber}
                 </span>
                 <a className="library-chapter-link" href={chapterHref(spaceId, book.page.id, chapter)} data-prefetch-page={chapter.page.id}>
                   <PageIcon name={shownPageIcon(chapter.page.icon, chapter.page.kind)} size={16} />
@@ -575,7 +589,7 @@ function ContentsPage({ entry }: { entry: LibraryEntry<Page> }) {
   const t = useT();
   return (
     <li>
-      <a href={pageHref(entry.page.id)} data-prefetch-page={entry.page.id}>
+      <a className="library-page-link" href={pageHref(entry.page.id)} data-prefetch-page={entry.page.id}>
         <PageIcon name={shownPageIcon(entry.page.icon, entry.page.kind)} size={15} />
         <span>{untitled(t, entry.page.title)}</span>
       </a>

@@ -2366,7 +2366,7 @@ async function handlePOST(
       // A new page for the file (#569, lib/file-pages.ts): where it goes,
       // a space and maybe a page in it.
       const filePlace = async (fields: Map<string, string>) =>
-        await filePagePlace(user, { spaceId: fields.get("spaceId"), parentId: fields.get("parentId") || null });
+        await filePagePlace(user, { spaceId: fields.get("spaceId"), parentId: fields.get("parentId") || null, libraryRole: fields.get("libraryRole") });
       sweepIncoming(uploadsDir());
       const data = await readMultipartStream(req.body, req.headers.get("content-type"), {
         uploads: uploadsDir(),

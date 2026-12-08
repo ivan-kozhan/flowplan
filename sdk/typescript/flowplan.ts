@@ -395,7 +395,7 @@ export type LibrarySearch = {
     /** shelf, a page kind, row, comment or file */
     kind: string;
     spaceId: string;
-    /** 0 book, 1 chapter, 2 and more a page further down */
+    /** Depth from the book. Direct pages and chapters both have depth 1 */
     level?: number;
     path: {
       id: string;
@@ -413,7 +413,7 @@ export type LibrarySearch = {
     /** shelf, a page kind, row, comment or file */
     kind: string;
     spaceId: string;
-    /** 0 book, 1 chapter, 2 and more a page further down */
+    /** Depth from the book. Direct pages and chapters both have depth 1 */
     level?: number;
     path: {
       id: string;
@@ -431,7 +431,7 @@ export type LibrarySearch = {
     /** shelf, a page kind, row, comment or file */
     kind: string;
     spaceId: string;
-    /** 0 book, 1 chapter, 2 and more a page further down */
+    /** Depth from the book. Direct pages and chapters both have depth 1 */
     level?: number;
     path: {
       id: string;
@@ -449,7 +449,7 @@ export type LibrarySearch = {
     /** shelf, a page kind, row, comment or file */
     kind: string;
     spaceId: string;
-    /** 0 book, 1 chapter, 2 and more a page further down */
+    /** Depth from the book. Direct pages and chapters both have depth 1 */
     level?: number;
     path: {
       id: string;
@@ -499,6 +499,34 @@ export type Library = {
         below: number;
       }[];
     }[];
+    contents: ({
+      id: string;
+      title: string;
+      icon: string;
+      kind: string;
+      updatedAt?: string;
+      /** Pages below this one */
+      below: number;
+      type: "page";
+    } | {
+      id: string;
+      title: string;
+      icon: string;
+      kind: string;
+      updatedAt?: string;
+      /** Pages below this one */
+      below: number;
+      type: "chapter";
+      pages: {
+        id: string;
+        title: string;
+        icon: string;
+        kind: string;
+        updatedAt?: string;
+        /** Pages below this one */
+        below: number;
+      }[];
+    })[];
   })[];
 };
 
@@ -2193,6 +2221,8 @@ export type CommandPageCreate = {
   kind?: "document" | "database" | "whiteboard" | "journal" | "dashboard" | "notebook" | "workflow";
   /** Parent page in the same space */
   parentId?: string;
+  /** Show as a direct page when placed immediately below a library book */
+  libraryRole?: "page";
   /** A record of the parent database (`parentId`): the page goes below that record and inherits its access. Needs edit rights on the record */
   parentRowId?: string;
   databaseKind?: "tasks" | "documents" | "contacts" | "empty" | "flashcards";
@@ -4194,12 +4224,12 @@ export class FlowplanClient {
     return this.json<LibraryOverview>("GET", `/api/library`, { query }, options);
   }
 
-  /** Search the library — Searches all shelves at once and groups the hits by level: `shelves` (space names), `books` and `chapters` (titles of top-level pages and their sub-pages) and `pages` – titles further down, then text, records, comments and files of any page of a book, with a snippet (matches between U+0002 and U+0003). Titles match the words of `q` (whole and leading matches first, then the tree's order); the content comes from the full-text search (`GET /api/search`, same query language, journal days left out) limited to the shelves. `path` leads from the shelf down to the hit's parent (for a record, comment or file: to its page). At most 50 hits per group; `total` counts them all. Same permissions as the search. Answered with `Cache-Control: no-store`. (GET /api/library/search) */
+  /** Search the library — Searches all shelves at once and groups the hits by library role: `shelves` (space names), `books` and `chapters` (titles of books and chapters) and `pages` – titles of direct pages and pages within chapters, then text, records, comments and files of any page of a book, with a snippet (matches between U+0002 and U+0003). Titles match the words of `q` (whole and leading matches first, then the tree's order); the content comes from the full-text search (`GET /api/search`, same query language, journal days left out) limited to the shelves. `path` leads from the shelf down to the hit's parent (for a record, comment or file: to its page). At most 50 hits per group; `total` counts them all. Same permissions as the search. Answered with `Cache-Control: no-store`. (GET /api/library/search) */
   async librarySearch(query: { workspace: string; q: string; tz?: string }, options?: RequestOptions): Promise<LibrarySearch> {
     return this.json<LibrarySearch>("GET", `/api/library/search`, { query }, options);
   }
 
-  /** A space as a library — The space's top-level pages as books, their sub-pages as chapters and the chapters' sub-pages as pages, in the order of the page tree – only pages you may read (journals behind a PIN not entered, encrypted spaces and journal days left out). `pages` counts a book's pages including the book's own page, `below` the pages under a chapter or page, `updatedAt` of a book is the latest change in it. `space.library` says whether the space is shown as a library (“Show as library” in the space's settings; `library` of `space.update`); the answer is the same either way. Answered with `Cache-Control: no-store`. (GET /api/spaces/{spaceId}/library) */
+  /** A space as a library — The space's top-level pages as books, with direct pages and chapters in `contents` in tree order – only pages you may read (journals behind a PIN not entered, encrypted spaces and journal days left out). `pages` counts a book's pages including the book's own page, `below` the pages under a chapter or page, `updatedAt` of a book is the latest change in it. `space.library` says whether the space is shown as a library (“Show as library” in the space's settings; `library` of `space.update`); the answer is the same either way. Answered with `Cache-Control: no-store`. (GET /api/spaces/{spaceId}/library) */
   async spaceLibrary(spaceId: string, options?: RequestOptions): Promise<Library> {
     return this.json<Library>("GET", `/api/spaces/${encodeURIComponent(spaceId)}/library`, {}, options);
   }
@@ -5210,6 +5240,7 @@ export class FlowplanClient {
     rowId?: string;
     spaceId?: string;
     parentId?: string;
+    libraryRole?: "page";
     file: Blob;
     purpose?: "cover" | "e2ee" | "comment" | "page";
     fileId?: string;

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { samplePdf } from "../helpers/pdf";
 
 // A space as a library (#329): switched on in the space's settings, the
 // sidebar shows "Bibliothek öffnen" instead of the tree; the library lists
@@ -181,5 +182,54 @@ test("the library's search stays in the space; a new book comes from the overvie
     await shot(page, "page-dark", mobile);
     await openNavigation(page, mobile);
     await shot(page, "sidebar-dark", mobile);
+  }
+});
+
+test("a PDF opens from a read-only library book description", async ({ page }, info) => {
+  const f = await setup(page, `${info.project.name}${Date.now()}pdf`);
+  const command = async (data: Record<string, unknown>) => {
+    const response = await page.request.post("/api/command", { headers: { origin }, data });
+    expect(response.ok(), await response.text()).toBeTruthy();
+  };
+  await command({ action: "space.update", spaceId: f.spaceId, name: f.name, private: false, library: true });
+  const title = "Handbuch.pdf";
+  const uploaded = await page.request.post("/api/upload", {
+    headers: { origin },
+    multipart: {
+      pageId: f.install,
+      file: { name: title, mimeType: "application/pdf", buffer: samplePdf(["Seite eins"]) },
+    },
+  });
+  expect(uploaded.ok(), await uploaded.text()).toBeTruthy();
+  const { url } = await uploaded.json();
+  const { generation } = await (await page.request.get(`/api/pages/${f.install}`)).json();
+  const { htmlState } = await import("../../lib/document-server");
+  await command({
+    action: "document.sync",
+    workspaceId: f.boot.workspace.id,
+    pageId: f.install,
+    generation,
+    update: Buffer.from(
+      htmlState(`<div data-pdf="${url}" data-title="${title}" class="pdf-block"><a href="${url}">${title}</a></div>`),
+    ).toString("base64"),
+  });
+
+  const bookUrl = `/#library/${f.spaceId}/${f.install}`;
+  await page.goto(bookUrl);
+  const description = page.getByRole("region", { name: "Über dieses Buch" });
+  const preview = description.locator("canvas.pdf-thumb");
+  await expect(preview).toBeVisible({ timeout: 20_000 });
+  if (info.project.name === "mobile") await preview.tap();
+  else await preview.click();
+  const viewer = page.getByRole("dialog", { name: title });
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator("canvas.pdf-page")).toHaveCount(1);
+  await expect(page).toHaveURL(bookUrl);
+
+  if (info.project.name === "desktop") {
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+    await description.getByRole("link", { name: title }).press("Enter");
+    await expect(viewer).toBeVisible();
   }
 });

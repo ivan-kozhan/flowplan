@@ -23,7 +23,7 @@ export async function createPage(
   pid: string = id(),
   // An import (lib/importers/write.ts, #594) places its pages itself and
   // sets their icons in the same statement.
-  place: { position?: number; icon?: string } = {},
+  place: { position?: number; icon?: string; libraryRole?: "page" | null } = {},
 ) {
   // At the end of its siblings: the time, but never level with a page made
   // in the same millisecond (two would then sit in either order).
@@ -36,7 +36,7 @@ export async function createPage(
         )
       : null;
   await run(
-    "INSERT INTO pages(id,workspace_id,space_id,parent_id,title,kind,created_by,position,icon) VALUES(?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO pages(id,workspace_id,space_id,parent_id,title,kind,created_by,position,icon,library_role) VALUES(?,?,?,?,?,?,?,?,?,?)",
     pid,
     workspace,
     space,
@@ -47,6 +47,7 @@ export async function createPage(
     place.position ?? Math.max(Date.now(), Math.floor(Number(last?.position ?? 0)) + 1),
     place.icon ||
       (kind === "whiteboard" ? "whiteboard" : kind === "journal" ? "journal" : kind === "dashboard" ? "dashboard" : kind === "notebook" ? "notebook" : kind === "workflow" ? "workflow" : "file"),
+    place.libraryRole ?? null,
   );
   if (kind === "database") {
     const setup = databaseSetup(databaseKind);

@@ -1,6 +1,6 @@
 // A space shown as a library (#329, "Als Bibliothek anzeigen"): the pages
-// at the top of the space are its books, their sub-pages the chapters and
-// the pages below a chapter its pages. No second structure – the page tree
+// at the top of the space are its books, with chapters and direct pages
+// beneath them. No second structure – the page tree
 // is the library, in the tree's order. Pure functions over the pages a
 // person may see (the bootstrap's, or lib/library-server.ts on the server),
 // tested in tests/library.test.ts.
@@ -13,6 +13,7 @@ export type LibraryPage = {
   icon: string;
   cover?: string | null;
   kind: string;
+  library_role?: "page" | null;
   position: number;
   updated_at?: string | null;
   deleted_at?: string | null;
@@ -25,13 +26,16 @@ export type LibraryEntry<P extends LibraryPage = LibraryPage> = {
   below: number;
 };
 export type LibraryChapter<P extends LibraryPage = LibraryPage> = LibraryEntry<P> & {
+  type: "chapter";
   pages: LibraryEntry<P>[];
 };
+export type LibraryContent<P extends LibraryPage = LibraryPage> = LibraryChapter<P> | (LibraryEntry<P> & { type: "page" });
 export type LibraryBook<P extends LibraryPage = LibraryPage> = {
   page: P;
   // The pages of the book, the book's own page included.
   pages: number;
   chapters: LibraryChapter<P>[];
+  contents: LibraryContent<P>[];
   // The latest change of a page of the book (as stored, UTC text).
   updatedAt: string | null;
 };
@@ -77,14 +81,19 @@ export function libraryBooks<P extends LibraryPage>(pages: readonly P[], spaceId
   const entry = (page: P): LibraryEntry<P> => ({ page, below: walk(index, page.id).length });
   return (index.get("") || []).map((book) => {
     const inside = walk(index, book.id);
+    const contents = (index.get(book.id) || []).map<LibraryContent<P>>((child) =>
+      child.library_role === "page" ? { ...entry(child), type: "page" } : {
+        ...entry(child),
+        type: "chapter",
+        pages: (index.get(child.id) || []).map(entry),
+      },
+    );
     return {
       page: book,
       pages: inside.length + 1,
       updatedAt: latest([book.updated_at, ...inside.map((p) => p.updated_at)]),
-      chapters: (index.get(book.id) || []).map((chapter) => ({
-        ...entry(chapter),
-        pages: (index.get(chapter.id) || []).map(entry),
-      })),
+      contents,
+      chapters: contents.filter((child) => child.type === "chapter"),
     };
   });
 }
@@ -114,7 +123,8 @@ function topOf<P extends LibraryPage>(index: Map<string, P[]>, pageId: string): 
 // overview – the table of contents with their own text above it; the
 // editor comes with the pages below. Books and chapters of another kind (a
 // database as a chapter) open as themselves, as every page further down.
-export const opensAsOverview = (page: Pick<LibraryPage, "kind">, level: number) => level <= 1 && page.kind === "document";
+export const opensAsOverview = (page: Pick<LibraryPage, "kind" | "library_role">, level: number) =>
+  page.kind === "document" && (level === 0 || (level === 1 && page.library_role !== "page"));
 
 // The pages read one after the other below `root` (a book at level 0 or a
 // chapter at level 1): depth first, the overviews left out.
@@ -232,7 +242,8 @@ export function libraryIndex<P extends LibraryPage>(pages: readonly P[], spaceId
         path.unshift(p);
         if (p.id === book.id) break;
       }
-      places.set(page.id, { spaceId, level: path.length - 1, book, chapter: path[1] ?? null, path, position: at + 1, total: order.length });
+      const child = path[1];
+      places.set(page.id, { spaceId, level: path.length - 1, book, chapter: child && child.library_role !== "page" ? child : null, path, position: at + 1, total: order.length });
     });
   }
   return { books, places };

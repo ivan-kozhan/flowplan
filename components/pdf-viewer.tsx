@@ -162,14 +162,21 @@ function decorate(root: ParentNode) {
   for (const block of root.querySelectorAll<HTMLElement>(".pdf-block[data-pdf]:not([data-ready])")) {
     if (block.closest(".ProseMirror")) continue;
     block.dataset.ready = "true";
-    const src = block.dataset.pdf || "";
-    if (!fileLink.test(src)) continue;
+    const link = block.querySelector<HTMLAnchorElement>(":scope > a[href]");
+    const src = link?.getAttribute("href") || "";
+    if (!link || !fileLink.test(src)) continue;
     const canvas = document.createElement("canvas");
     canvas.className = "pdf-thumb";
-    block.prepend(canvas);
+    canvas.setAttribute("aria-hidden", "true");
+    // The existing file link opens the viewer by pointer and keyboard.
+    link.classList.add("pdf-card");
+    link.prepend(canvas);
     loadPdf(src)
       .then((doc) => renderPage(doc, 1, canvas, 260))
-      .catch(() => canvas.remove());
+      .catch(() => {
+        canvas.remove();
+        link.classList.remove("pdf-card");
+      });
   }
 }
 
@@ -180,7 +187,11 @@ function pdfAt(target: EventTarget | null): { src: string; title: string; elemen
   const el = (target as Element | null)?.closest?.<HTMLElement>(".pdf-block[data-pdf], [data-pdf-src], a[href]");
   // A file of the media library has a menu of its own with this entry (#796).
   if (!el || el.closest("[data-own-menu], .pdf-page-link")) return null;
-  if (el.matches(".pdf-block")) return fileLink.test(el.dataset.pdf || "") ? { src: el.dataset.pdf!, title: el.dataset.title || "PDF", element: el } : null;
+  const block = el.closest<HTMLElement>(".pdf-block[data-pdf]");
+  if (block) {
+    const src = block.dataset.pdf || "";
+    return fileLink.test(src) ? { src, title: block.dataset.title || "PDF", element: block } : null;
+  }
   if (el.dataset.pdfSrc) return fileLink.test(el.dataset.pdfSrc) ? { src: el.dataset.pdfSrc, title: el.dataset.pdf || "PDF", element: el } : null;
   const href = el.getAttribute("href") || "";
   const title = el.dataset.pdf || el.textContent?.trim() || "";

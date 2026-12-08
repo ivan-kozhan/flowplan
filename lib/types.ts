@@ -95,6 +95,7 @@ export type Page = {
   cover: string;
   cover_position?: number;
   kind: PageKind;
+  library_role?: "page" | null;
   position: number;
   deleted_at: string | null;
   created_by: string;

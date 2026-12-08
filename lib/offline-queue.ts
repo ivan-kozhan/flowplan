@@ -65,6 +65,7 @@ export type OfflinePageChange = {
   workspaceId: string;
   spaceId: string;
   parentId: string | null;
+  libraryRole?: "page";
   pageKind: OfflinePageKind;
   title: string;
   icon: string;

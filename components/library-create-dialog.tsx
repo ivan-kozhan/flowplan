@@ -1,22 +1,18 @@
 "use client";
 // A library's own small dialog (#329): "Neues Buch", "Neues Kapitel" and
 // "Neue Seite" ask for the name only – the shelf, the book and the kind
-// (a document) are given by where it was opened. A page from the book's
-// overview also asks for its chapter. Loaded with the library
+// (a document) are given by where it was opened. Loaded with the library
 // (components/library-view.tsx). The box keeps its top edge while it grows
 // or shrinks (app/library.css), a message inside does not move it.
 import { useRef, useState, type FormEvent } from "react";
 import { BookOpen, Books, FileText, type Icon } from "@phosphor-icons/react";
 import { useT } from "./i18n";
 import { Modal } from "./ui";
-import { Select } from "./select";
 
 export type LibraryCreate =
   | { kind: "book" }
   | { kind: "chapter"; bookTitle: string; parentId: string }
-  // In a chapter (parentId) or, from the book's overview, in one of its
-  // chapters to choose (the last one first).
-  | { kind: "page"; parentId: string; chapters?: { id: string; title: string }[]; place?: string };
+  | { kind: "page"; parentId: string; parentKind: "book" | "chapter"; parentTitle: string };
 
 export function LibraryCreateDialog({
   create,
@@ -33,7 +29,6 @@ export function LibraryCreateDialog({
   const t = useT();
   const kind = create?.kind ?? "book";
   const [title, setTitle] = useState("");
-  const [chapter, setChapter] = useState("");
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   // Reset with each opening (the state of the last one stays otherwise).
@@ -42,7 +37,6 @@ export function LibraryCreateDialog({
     setOpened(create);
     setTitle("");
     setBusy(false);
-    setChapter(create?.kind === "page" && create.chapters?.length ? create.chapters[create.chapters.length - 1].id : "");
   }
   const text: Record<typeof kind, { title: string; label: string; placeholder: string; submit: string; icon: Icon; where: string }> = {
     book: {
@@ -67,15 +61,18 @@ export function LibraryCreateDialog({
       placeholder: t("Wie heißt deine Seite?", "What is your page called?"),
       submit: t("Seite erstellen", "Create page"),
       icon: FileText,
-      where: create?.kind === "page" && create.place ? t(`Im Kapitel „${create.place}“`, `In the chapter “${create.place}”`) : "",
+      where: create?.kind === "page"
+        ? create.parentKind === "book"
+          ? t(`Im Buch „${create.parentTitle}“`, `In the book “${create.parentTitle}”`)
+          : t(`Im Kapitel „${create.parentTitle}“`, `In the chapter “${create.parentTitle}”`)
+        : "",
     },
   };
   const shown = text[kind];
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!create || busy) return;
-    const parentId = create.kind === "book" ? null : create.kind === "page" && create.chapters ? chapter : create.parentId;
-    if (create.kind !== "book" && !parentId) return;
+    const parentId = create.kind === "book" ? null : create.parentId;
     setBusy(true);
     try {
       if (!(await onCreate(parentId, title.trim() || t("Ohne Titel", "Untitled")))) setBusy(false);
@@ -106,18 +103,6 @@ export function LibraryCreateDialog({
           {shown.label}
           <input ref={field} autoFocus value={title} maxLength={500} onChange={(e) => setTitle(e.target.value)} placeholder={shown.placeholder} enterKeyHint="done" />
         </label>
-        {create?.kind === "page" && create.chapters && (
-          <label className="library-create-field">
-            {t("Kapitel", "Chapter")}
-            <Select value={chapter} onChange={(e) => setChapter(e.target.value)}>
-              {create.chapters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title || t("Ohne Titel", "Untitled")}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
         <div className="modal-actions">
           <button type="button" className="button" onClick={onClose}>
             {t("Abbrechen", "Cancel")}

@@ -3042,19 +3042,29 @@ export default function WorkspaceApp({
     }
     return true;
   };
+  // The library overview has a separate action for creating chapters.
+  const directPageRole = (sid: string, parent: Page | undefined) =>
+    parent?.kind === "document" && !parent.parent_id && parent.space_id === sid && boot.spaces.some((space) => space.id === sid && space.library)
+      ? "page" as const
+      : undefined;
+  const filePageDestination = (sid: string, parentId: string | null) => ({
+    spaceId: sid,
+    parentId,
+    libraryRole: directPageRole(sid, activePages.find((p) => p.id === parentId)),
+  });
   const uploadFilePages = (files: File[], sid: string, parentId: string | null) => {
-    if (files.length && filePagesAllowed(sid, parentId)) filePages.upload(files, { spaceId: sid, parentId });
+    if (files.length && filePagesAllowed(sid, parentId)) filePages.upload(files, filePageDestination(sid, parentId));
   };
   // The file picker, from a click.
   // `databases`: a .csv, .xlsx or .numbers becomes a database ("Neue Seite", #779).
   const pickFilePages = (sid: string, parentId: string | null, databases = false) => {
-    if (filePagesAllowed(sid, parentId)) filePages.pick({ spaceId: sid, parentId, databases });
+    if (filePagesAllowed(sid, parentId)) filePages.pick({ ...filePageDestination(sid, parentId), databases });
   };
   // A book, chapter or page from a library's own small dialog (#329,
   // components/library-view.tsx): a document with the given name; the
   // library then shows where it goes. Titles of an encrypted space are
   // encrypted here as in "Neue Seite"; offline it needs the connection.
-  async function createLibraryPage(sid: string, parentId: string | null, title: string): Promise<string | null> {
+  async function createLibraryPage(sid: string, parentId: string | null, title: string, libraryRole?: "page"): Promise<string | null> {
     if (deviceOffline()) {
       showNotice(offlineNoteText());
       return null;
@@ -3064,7 +3074,7 @@ export default function WorkspaceApp({
       setE2eeDialog("unlock");
       return null;
     }
-    const result = await act({ action: "page.create", workspaceId: boot.workspace.id, spaceId: sid, parentId, title: encrypted ? ENCRYPTED_TITLE : title, kind: "document" });
+    const result = await act({ action: "page.create", workspaceId: boot.workspace.id, spaceId: sid, parentId, title: encrypted ? ENCRYPTED_TITLE : title, kind: "document", libraryRole });
     const id = result?.id ? String(result.id) : null;
     if (id && encrypted)
       try {
@@ -3089,6 +3099,7 @@ export default function WorkspaceApp({
         (deviceOffline() ? undefined : (await api<{ page: Page }>(`/api/pages/${hostId}`).catch(() => null))?.page);
       if (!host) throw new Error(t("Die Seite wurde nicht gefunden.", "The page was not found."));
       const title = t("Ohne Titel", "Untitled");
+      const libraryRole = rowId ? undefined : directPageRole(host.space_id, host);
       const space = boot.spaces.find((s) => s.id === host.space_id) as { encrypted?: number; encrypt_titles?: number } | undefined;
       if (deviceOffline() || isPendingPage(host.id)) {
         if (rowId || space?.encrypted || space?.encrypt_titles) {
@@ -3102,6 +3113,7 @@ export default function WorkspaceApp({
             workspaceId: host.workspace_id,
             spaceId: host.space_id,
             parentId: host.id,
+            libraryRole,
             kind: "document",
             title,
             newId: () => crypto.randomUUID(),
@@ -3121,6 +3133,7 @@ export default function WorkspaceApp({
         workspaceId: host.workspace_id,
         spaceId: host.space_id,
         parentId: host.id,
+        libraryRole,
         ...(rowId ? { parentRowId: rowId } : {}),
         title: encrypted ? ENCRYPTED_TITLE : title,
         kind: "document",
@@ -6495,7 +6508,7 @@ export default function WorkspaceApp({
                 visits={boot.recentVisits || []}
                 clock={clock}
                 canEdit={canCreate}
-                onCreate={(parentId, title) => createLibraryPage(librarySpace.id, parentId, title)}
+                onCreate={(parentId, title, libraryRole) => createLibraryPage(librarySpace.id, parentId, title, libraryRole)}
                 onRename={(pageId, title) => act({ action: "page.update", pageId, patch: { title } })}
                 userId={boot.user.id}
                 manage={manageableSpaces.has(librarySpace.id)}
@@ -6959,6 +6972,7 @@ export default function WorkspaceApp({
           // workflows, saved templates, AI databases, PDF notebooks, pages
           // of encrypted spaces: they need the server, the note says so.
           const space = boot.spaces.find((s) => s.id === spaceId) as { encrypted?: number } | undefined;
+          const libraryRole = parentRow ? undefined : directPageRole(spaceId, activePages.find((p) => p.id === parent));
           if (deviceOffline() || (parent && isPendingPage(parent))) {
             const catalog = catalogFor(LOCALE_TAG === "de-DE" ? "de" : "en");
             const starter = starterTemplate ? catalog[starterTemplate] : undefined;
@@ -6982,6 +6996,7 @@ export default function WorkspaceApp({
                 workspaceId: boot.workspace.id,
                 spaceId,
                 parentId: parent,
+                libraryRole,
                 kind,
                 title: newTitle.trim() || starter?.name || t("Ohne Titel", "Untitled"),
                 databaseKind: kind === "database" && !starterTemplate ? databaseChoice : undefined,
@@ -7011,6 +7026,7 @@ export default function WorkspaceApp({
             workspaceId: boot.workspace.id,
             spaceId,
             parentId: parent,
+            libraryRole,
             ...(parent && parentRow ? { parentRowId: parentRow } : {}),
             title: titleEncrypted ? ENCRYPTED_TITLE : newTitle.trim() || savedTemplate?.name || (starterTemplate && catalogFor(LOCALE_TAG === "de-DE" ? "de" : "en")[starterTemplate]?.name) || t("Ohne Titel", "Untitled"),
             kind: newKind,
