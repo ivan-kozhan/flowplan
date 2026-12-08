@@ -2,6 +2,10 @@
 
 All releases of Flowplan, newest first. Written by the release workflow: the curated notes of release-notes/ where a release has them, and its commits.
 
+## v0.13.2 – 2026-12-08
+
+- Sync help index and stabilize settings screenshots ([b2a7dbb](https://github.com/ivan-kozhan/flowplan/commit/b2a7dbb6b3301b7a888b554732be5f07cf35859a))
+
 ## v0.13.1 – 2026-12-08
 
 - Support pages directly in library books ([1d27456](https://github.com/ivan-kozhan/flowplan/commit/1d2745689045213a2f8dd98e7fc9c997e9509f5f))
